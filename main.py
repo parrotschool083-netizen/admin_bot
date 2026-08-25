@@ -72,9 +72,18 @@ async def receive_form(request: Request):
     except Exception:
         return {"ok": False, "error": "Invalid JSON"}
 
-    secret = data.get("secret", "")
-    if secret != WEBHOOK_SECRET:
-        return {"ok": False, "error": "Unauthorized"}
+    # Rate limiting по IP — не більше 5 заявок за 10 хвилин
+    client_ip = request.headers.get("X-Forwarded-For", request.client.host or "unknown").split(",")[0].strip()
+    rate_key = f"rate:{client_ip}"
+    try:
+        count = await storage.redis.incr(rate_key)
+        if count == 1:
+            await storage.redis.expire(rate_key, 600)
+        if count > 5:
+            logger.warning(f"[RATE LIMIT] IP {client_ip} blocked")
+            return {"ok": False, "error": "Too many requests"}
+    except Exception:
+        pass
 
     name = data.get("name", "-")
     phone = data.get("phone", "-")
