@@ -13,6 +13,7 @@ from aiogram.fsm.storage.redis import RedisStorage
 from contextlib import asynccontextmanager
 import uvicorn
 import db
+import leads
 from handlers import client, admin
 
 logging.basicConfig(level=logging.INFO)
@@ -71,6 +72,8 @@ async def receive_form(request: Request):
         data = await request.json()
     except Exception:
         return {"ok": False, "error": "Invalid JSON"}
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "Invalid JSON"}
 
     # Rate limiting по IP — не більше 5 заявок за 10 хвилин
     client_ip = request.headers.get("X-Forwarded-For", request.client.host or "unknown").split(",")[0].strip()
@@ -85,14 +88,12 @@ async def receive_form(request: Request):
     except Exception:
         pass
 
-    name = data.get("name", "-")
-    phone = data.get("phone", "-")
-    child_age = data.get("child_age", "-")
-    form_type = data.get("type", "Запис")
+    # Текст і поля заявки: старі типи — як раніше, shop_order / shop_notify — магазин; усе екранується (leads.py)
+    lead = leads.build_lead(data)
+    name, phone, child_age, form_type = lead.name, lead.phone, lead.child_age, lead.db_type
 
     # Дедублікація — перевіряємо чи є такий самий запит за останні 60 секунд
-    import hashlib as _hs
-    dedup_key = f"form:{_hs.md5(f'{name}{phone}{form_type}'.encode()).hexdigest()}"
+    dedup_key = f"form:{lead.dedup_hash}"
     try:
         already = await storage.redis.set(dedup_key, "1", ex=60, nx=True)
         if not already:
@@ -109,17 +110,7 @@ async def receive_form(request: Request):
     except Exception:
         pass
 
-    line = "\u2500" * 20
-    text = (
-        f"\U0001f99c <b>НОВА ЗАЯВКА</b> \U0001f99c\n"
-        f"{line}\n\n"
-        f"\U0001f4cb <b>Тип:</b> {form_type}\n"
-        f"\U0001f464 <b>\u0406м\u2019я:</b> {name}\n"
-        f"\U0001f4de <b>Телефон:</b> <code>{phone}</code>\n"
-        f"\U0001f476 <b>В\u0456к дитини:</b> {child_age}\n\n"
-        f"{line}\n"
-        f"\u23f0 <i>Передзвон\u0456ть якнайшвидше!</i>"
-    )
+    text = lead.text
 
     # Відправляємо в KeyCRM
     if KEYCRM_API_KEY:
@@ -148,27 +139,28 @@ async def receive_form(request: Request):
         except Exception as e:
             logger.error(f"KeyCRM error: {e}")
 
+    # Збираємо всіх адмінів без дублів; якщо база недоступна — головному адміну все одно надсилаємо
+    recipients = set([ADMIN_CHAT_ID])
     try:
-        # Збираємо всіх адмінів без дублів
         async with db.pool.acquire() as conn:
             db_admins = await conn.fetch("SELECT id FROM users WHERE is_admin=TRUE")
-        
-        recipients = set([ADMIN_CHAT_ID])
         for a in db_admins:
             recipients.add(a["id"])
-        
-        logger.info(f"[NOTIFY] Sending to {len(recipients)} recipients: {recipients}")
-        
-        for chat_id in recipients:
-            try:
-                await bot.send_message(chat_id=chat_id, text=text)
-            except Exception as e:
-                logger.error(f"Failed to send to {chat_id}: {e}")
-        
-        return {"ok": True}
     except Exception as e:
-        logger.error(f"Error: {e}")
-        return {"ok": False, "error": str(e)}
+        logger.error(f"Admins fetch error: {e}")
+
+    logger.info(f"[NOTIFY] Sending to {len(recipients)} recipients: {recipients}")
+    delivered = await leads.deliver(lambda chat_id: bot.send_message(chat_id=chat_id, text=text), recipients, logger.error)
+    logger.info(f"[NOTIFY] request_id={_rid} delivered={delivered}/{len(recipients)}")
+    if delivered == 0:
+        # Нікому не дійшло: сайт має отримати помилку (і показати її, зберігши дані форми), а повтор не має
+        # впертися в дедублікацію
+        try:
+            await storage.redis.delete(dedup_key)
+        except Exception:
+            pass
+        return {"ok": False, "error": "Telegram send failed"}
+    return {"ok": True}
 
 @app.post("/telegram-webhook")
 async def telegram_webhook(request: Request):
