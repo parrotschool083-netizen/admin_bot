@@ -4,6 +4,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from keyboards.admin import admin_menu
 import db
+import leads
 import os
 
 router = Router()
@@ -50,13 +51,8 @@ async def admin_requests(call: CallbackQuery):
         return
     async with db.pool.acquire() as conn:
         reqs = await conn.fetch("SELECT * FROM requests ORDER BY created_at DESC LIMIT 10")
-    text = "📋 <b>Останні заявки:</b>\n\n"
-    for r in reqs:
-        text += (
-            f"📝 <b>{r['type']}</b>\n"
-            f"👤 {r['name']} | 📞 {r['phone']} | 👶 {r['child_age']}\n"
-            f"🕐 {r['created_at'].strftime('%d.%m %H:%M')}\n\n"
-        )
+    # поля заявок приходят с сайта — экранируются (parse_mode=HTML), см. leads.requests_list_text
+    text = leads.requests_list_text(reqs)
     await call.message.edit_text(text or "Заявок немає", reply_markup=admin_menu())
 
 @router.callback_query(F.data == "admin_add")

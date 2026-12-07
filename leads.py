@@ -229,3 +229,15 @@ async def deliver(
         except Exception as e:  # noqa: BLE001 — любая ошибка Telegram = не доставлено этому получателю
             log(f"Failed to send to {chat_id}: {type(e).__name__}: {e}")
     return ok
+
+
+def requests_list_text(rows: Iterable[Any]) -> str:
+    """Текст списка «Останні заявки» в админке: как раньше, но каждое поле экранировано (parse_mode=HTML)."""
+    text = "📋 <b>Останні заявки:</b>\n\n"
+    for r in rows:
+        text += (
+            f"📝 <b>{esc(r['type'])}</b>\n"
+            f"👤 {esc(r['name'])} | 📞 {esc(r['phone'], 60)} | 👶 {esc(r['child_age'])}\n"
+            f"🕐 {r['created_at'].strftime('%d.%m %H:%M')}\n\n"
+        )
+    return text
