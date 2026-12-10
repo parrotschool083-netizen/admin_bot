@@ -7,7 +7,7 @@ Telegram бот для отримання заявок з сайту Parrot Scho
 ```
 BOT_TOKEN=токен_від_botfather
 ADMIN_CHAT_ID=твій_telegram_id
-WEBHOOK_SECRET=parrot2026
+WEBHOOK_SECRET=довгий_випадковий_рядок   # лише в Railway → Variables, ніде не публікувати
 PORT=8000
 ```
 
@@ -22,7 +22,6 @@ POST https://your-railway-url/form
 Content-Type: application/json
 
 {
-  "secret": "parrot2026",
   "type": "Безкоштовний урок",
   "name": "Ім'я батьків",
   "phone": "+380991234567",

@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 import db
 import leads
+import tgsource
 from handlers import client, admin
 
 logging.basicConfig(level=logging.INFO)
@@ -21,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 ADMIN_CHAT_ID = int(os.environ["ADMIN_CHAT_ID"])
-WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "parrot2026")
+WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")   # лише зі змінних Railway; значення в коді немає
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379")
 KEYCRM_API_KEY = os.environ.get("KEYCRM_API_KEY", "")
 
@@ -165,7 +166,13 @@ async def receive_form(request: Request):
 @app.post("/telegram-webhook")
 async def telegram_webhook(request: Request):
     token = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-    if token != WEBHOOK_SECRET:
+    ips = tgsource.source_ips(request.headers.get("X-Forwarded-For"), request.headers.get("X-Real-IP"),
+                              request.client.host if request.client else None)
+    if not tgsource.from_telegram(ips):
+        # наблюдение: не из сетей Telegram (секрет опубликован — см. tgsource.py); не блокируем
+        logger.warning("telegram-webhook: request not from Telegram networks, ips=%s, secret_ok=%s",
+                       ips[:4], token == WEBHOOK_SECRET)
+    if not WEBHOOK_SECRET or token != WEBHOOK_SECRET:
         return {"ok": False}
     data = await request.json()
     update = types.Update(**data)
