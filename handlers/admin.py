@@ -40,10 +40,8 @@ async def admin_users(call: CallbackQuery):
         return
     async with db.pool.acquire() as conn:
         users = await conn.fetch("SELECT * FROM users ORDER BY created_at DESC LIMIT 20")
-    text = "👥 <b>Користувачі (останні 20):</b>\n\n"
-    for u in users:
-        text += f"{'👑' if u['is_admin'] else '👤'} {u['full_name']} (@{u['username']}) — <code>{u['id']}</code>\n"
-    await call.message.edit_text(text, reply_markup=admin_menu())
+    # имя и username задаёт пользователь — экранируются (parse_mode=HTML), см. leads.users_list_text
+    await call.message.edit_text(leads.users_list_text(users), reply_markup=admin_menu())
 
 @router.callback_query(F.data == "admin_requests")
 async def admin_requests(call: CallbackQuery):

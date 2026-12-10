@@ -241,3 +241,12 @@ def requests_list_text(rows: Iterable[Any]) -> str:
             f"🕐 {r['created_at'].strftime('%d.%m %H:%M')}\n\n"
         )
     return text
+
+
+def users_list_text(rows: Iterable[Any]) -> str:
+    """Текст списка «Користувачі» в админке: как раньше, но имя и username экранированы (parse_mode=HTML) —
+    их задаёт сам пользователь в Telegram, и «<», «>», «&» ломали сообщение (Telegram отклонял его целиком)."""
+    text = "👥 <b>Користувачі (останні 20):</b>\n\n"
+    for u in rows:
+        text += f"{'👑' if u['is_admin'] else '👤'} {esc(u['full_name'])} (@{esc(u['username'])}) — <code>{u['id']}</code>\n"
+    return text
