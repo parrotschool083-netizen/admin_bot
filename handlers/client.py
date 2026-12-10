@@ -125,7 +125,7 @@ async def info_locations(call: CallbackQuery):
 async def info_teachers(call: CallbackQuery):
     from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="👩‍🏫 Всі викладачі на сайті →", url="https://parrotschool083-netizen.github.io/parrotschool-website/pages/vykladachi.html")],
+        [InlineKeyboardButton(text="👩‍🏫 Всі викладачі на сайті →", url="https://parrotschool.com.ua/pages/vykladachi")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="back_main")],
         [InlineKeyboardButton(text="📝 Залишити заявку", callback_data="leave_request")],
     ])
